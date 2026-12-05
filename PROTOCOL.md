@@ -41,3 +41,14 @@ Sterownik odczytuje stan HOLD i REL z odpowiedzi miernika. Żądanie o zerowej d
 ## Jak potwierdzić kolejny model
 
 FNIRSI wymienia TMP-600 i TMP-610S w jednej rodzinie z obsługą aplikacji Bluetooth. Nie znaleziono potwierdzonego odczytu rejestru `1002` z TMP-600 tym sterownikiem. Aby dopisać zgodny model, zanotuj wersję firmware, potwierdź usługi GATT oraz inicjalizację sesji i porównaj dwa różne odczyty MCP z wyświetlaczem, wraz z jednostką i pozycją przecinka. Przy innej nazwie reklamowej można wskazać adres przez `TMP610S_ADDRESS`. [Dane producenta](https://www.fnirsi.com/products/tmp-610s)
+
+## Sterowanie multimetrem
+
+| Rejestr | Operacja sterownika |
+|---|---|
+| `1004` | Zapis dwóch bajtów: kod funkcji, kod zakresu. Napięcie stałe w AUTO ma wartość `01 07`. |
+| `1005` | HOLD. Jawny zapis `01` zamraża wskazanie, `00` je zwalnia. |
+| `1007` | REL. Zapis `01` ustala odniesienie, `00` wyłącza pomiar względny. |
+| `1003` | Wartość odniesienia REL: float32 big-endian, liczba miejsc po przecinku, jednostka. |
+
+Serwer oblicza statystyki i sprawdza próg na komputerze na podstawie powiadomień z rejestru `1002`. Zegar komputera nadaje próbkom czas odbioru. [Implementacja sterownika](https://gitlab.com/geckopebble/fnirsi-remote/-/blob/b4c26ab786aa70ac6d0fc6d1e97fb18665e2b6bf/tmp610s/client.py)
