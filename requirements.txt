@@ -1,0 +1,2 @@
+mcp>=1.12,<2
+tmp610s @ git+https://gitlab.com/geckopebble/fnirsi-remote.git@b4c26ab786aa70ac6d0fc6d1e97fb18665e2b6bf
