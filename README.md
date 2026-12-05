@@ -1,71 +1,16 @@
 # FNIRSI TMP-610S MCP
 
-Lokalny serwer MCP łączy się z multimetrem TMP-610S przez Bluetooth LE. Klient MCP komunikuje się z serwerem przez stdio. Każde wywołanie zajmuje miernik na czas operacji, a kolejne wywołania czekają na zwolnienie połączenia.
+A local MCP server and web dashboard for the FNIRSI TMP-610S multimeter over Bluetooth Low Energy (BLE). Read measurements from an MCP client, control the meter in your browser, or show live readings in OBS.
 
-## Podgląd WWW i nakładka OBS
+![TMP-610S web dashboard in demo mode with a voltage reading, controls, and a live chart](docs/dashboard.jpg)
 
-Podgląd korzysta z tego samego sterownika Bluetooth co MCP. W katalogu repozytorium po instalacji zależności uruchom go w osobnym terminalu.
+*Dashboard screenshot with simulated readings. The current web interface uses Polish labels.*
 
-```powershell
-.\.venv\Scripts\python.exe viewer.py
-```
+## Installation
 
-Na Linuksie uruchom `.venv/bin/python viewer.py`. Użyj `--demo`, aby wypróbować układ z symulowanym napięciem, albo `--port 8766`, aby zmienić port. Opcja `--address` lub zmienna `TMP610S_ADDRESS` pozwala wybrać konkretny miernik.
+You need Python 3.11 or later, Git, and a BLE adapter. Linux also requires BlueZ. Run the following commands from the repository directory.
 
-- **Panel** pod adresem <http://127.0.0.1:8765/> pokazuje bieżące wskazanie, skalę łukową względem minimum i maksimum z ostatnich 60 sekund oraz wykres z tego samego okresu. Wykres zaczyna nową serię po zmianie funkcji lub jednostki.
-- **Nakładka** pod adresem <http://127.0.0.1:8765/obs> pokazuje wskazanie na przezroczystym tle. W OBS na tym samym komputerze dodaj źródło **Przeglądarka / Browser**, wpisz ten URL i zacznij od rozmiaru **640 × 220**. Aby pokazać cały panel wraz z wykresem, jako adres źródła podaj stronę główną i ustaw np. **960 × 1050**.
-
-**Sterowanie w panelu.** Wybierz funkcję i zakres, a następnie kliknij **Zastosuj**. Przyciski **HOLD** i **REL** wysyłają polecenia przez tę samą sesję BLE. Panel pokazuje stan zgłoszony przez miernik oraz odniesienie REL, jeśli urządzenie je zwróciło. Przed zmianą funkcji sprawdź gniazda i podłączenie sond. Zakresy ręczne zależą od wybranej funkcji.
-
-**Zapis.** Przycisk **Zapisz wskazanie** dopisuje bieżący odczyt do listy w otwartej karcie. **Pobierz CSV** eksportuje listę z czasem UTC, trybem, jednostką oraz flagami przeciążenia i REL. Pobierz plik przed zamknięciem karty. Demo pozwala sprawdzić sterowanie bez miernika.
-
-Panel obsługuje funkcje multimetru dostępne w opisanym protokole BLE. Funkcje konta FNIRSI, historia chmurowa, firmware, oscyloskop i generator są poza zakresem programu. Widok `/obs` pokazuje wyłącznie odczyt. Sterowanie jest dostępne w głównym panelu lokalnym.
-
-Panel i OBS korzystają z jednej sesji BLE utrzymywanej przez skrypt. Zamknij aplikację FNIRSI na telefonie i zakończ trwające odczyty MCP przed uruchomieniem podglądu. Gdy zechcesz wrócić do sterowania przez MCP, zatrzymaj podgląd w terminalu przez Ctrl+C. Jeśli widzisz komunikat „Czekam na pomiar”, przełącz urządzenie na ekran multimetru i zwolnij HOLD. Serwer nasłuchuje na adresie lokalnym komputera.
-
-
-## Narzędzia
-
-| Narzędzie | Wynik lub działanie |
-|---|---|
-| `read_measurement()` | Świeży wynik, jednostka, tekst wyświetlacza, funkcja, zakres, REL, przeciążenie i czas. Przy OL wartość wynosi null. |
-| `get_status()` | Ostatnie wskazanie, tryb, zakres, HOLD, REL oraz wartość odniesienia REL, jeśli miernik ją udostępnia. |
-| `record_measurements(duration_s)` | Zapisuje powiadomienia z jednej sesji do nowego CSV. Zwraca ścieżkę na komputerze serwera, liczbę próbek i przeciążeń oraz min/średnią/max. |
-| `watch_threshold(duration_s, direction, threshold, unit)` | Obserwuje wskazania do pierwszej próbki ściśle poniżej (`below`) lub powyżej (`above`) progu. Obsługuje V, A, Ω i F, z przeliczeniem przedrostków. |
-| `set_mode(function, range_code="auto")` | Ustawia na mierniku funkcję i zakres. Zakresy: `auto`, `auto+`, indeks ręczny od `0` do `6` jako tekst, zależnie od funkcji. |
-| `set_hold(enabled)` | Zamraża lub zwalnia wskazanie. Włączony HOLD może wstrzymać transmisję nowych pomiarów. |
-| `set_relative(enabled)` | Włącza pomiar względem bieżącego wskazania albo wyłącza REL. |
-
-Przykłady poleceń dla klienta MCP:
-
-- „Zapisuj wskazania przez 60 sekund. Podaj plik CSV i średnie napięcie”.
-- „Przez 120 sekund obserwuj, czy napięcie spadnie poniżej 4,8 V”. Ustaw limit czasu wywołania w kliencie dłuższy od czasu obserwacji i nawiązania połączenia.
-- „Sprawdź, czy miernik ma włączony HOLD i jaki ma zakres”.
-
-**Funkcje**: `dcv`, `acv`, `acdcv` (napięcie), `dca`, `aca`, `acdca` (prąd), `ohm`, `ohm_online`, `cap`, `diode`, `continuity`, `freq`, `temp`. Przed zmianą funkcji sprawdź podłączenie sond. Jednostki częstotliwości i temperatury wymagają weryfikacji. Polecenia sterujące zwracają potwierdzenie odbioru z miernika. Stan po zmianie sprawdzisz przez `get_status()`.
-
-**Rejestracja i próg**. Czas wynosi od 1 do 3600 sekund. CSV domyślnie trafia do katalogu `recordings` obok server.py. Ścieżkę zmienisz przez `TMP610S_RECORD_DIR`. Każdy wiersz zawiera czas odbioru UTC, tryb, zakres, stan REL i wskazanie. Statystyki grupują wartości według funkcji, jednostki bazowej i stanu REL, pomijając OL. Powiadomienia mogą powtarzać tę samą wartość. Krótkie zdarzenie między próbkami może pozostać niewykryte. Obserwacja progu zgłasza błąd, gdy przez cały okres brakuje porównywalnych próbek.
-
-![Widok miernika FNIRSI TMP-610S](https://www.fnirsi.com/cdn/shop/files/FNIRSI_TMP-610S_3-in-1_Digital_Multimeter_DSO_DDS_Generator_60_000_Counts_TRMS_Bluetooth_App_Sync_main.webp?v=1781784173&width=800)
-
-![TMP-610S obok telefonu z aplikacją producenta](https://www.fnirsi.com/cdn/shop/files/FNIRSI_TMP-610S_3-in-1_Digital_Multimeter_DSO_DDS_Generator_60_000_Counts_TRMS_Bluetooth_App_Sync_1.webp?v=1781784173&width=800)
-
-Zdjęcia produktowe pochodzą z [galerii FNIRSI](https://www.fnirsi.com/products/tmp-610s).
-
-## Zgodność
-
-| Model | Wynik |
-|---|---|
-| FNIRSI TMP-610S | Odczyt MCP sprawdzony na Windows przez ASUS USB-BT500. Próba napięcia stałego zwróciła 0,12 mV. Do sprawdzenia na Linuksie. |
-| FNIRSI TMP-600 | Producent opisuje Bluetooth dla tej samej rodziny. Zgodność ramek i odczyt przez ten serwer wymagają próby na egzemplarzu TMP-600. |
-
-[Opis protokołu BLE i kryteria zgodności kolejnego modelu](PROTOCOL.md)
-
-## Instalacja na innym komputerze
-
-Wymagane są Python 3.11 lub nowszy, Git i adapter BLE. Na Linuksie potrzebny jest działający BlueZ. Zamknij połączenie aplikacji telefonu z miernikiem. Polecenia wykonaj w katalogu zawierającym ten plik.
-
-Windows (PowerShell)
+**Windows (PowerShell)**
 
 ```powershell
 py -3.13 -m venv .venv
@@ -73,7 +18,7 @@ py -3.13 -m venv .venv
 codex mcp add tmp610s -- (Resolve-Path .venv/Scripts/python.exe).Path (Resolve-Path server.py).Path
 ```
 
-Linux
+**Linux**
 
 ```sh
 python3 -m venv .venv
@@ -81,6 +26,58 @@ python3 -m venv .venv
 codex mcp add tmp610s -- "$PWD/.venv/bin/python" "$PWD/server.py"
 ```
 
-W innym kliencie MCP wybierz transport stdio, jako polecenie podaj pełną ścieżkę do Pythona ze środowiska, a jako argument pełną ścieżkę do server.py. Gdy w pobliżu działa kilka mierników TMP-610S, ustaw zmienną środowiskową serwera `TMP610S_ADDRESS` na adres wybranego miernika.
+For another MCP client, select stdio transport and provide the full path to the virtual environment's Python executable as the command and the full path to `server.py` as its argument. Set `TMP610S_ADDRESS` to select a specific meter when several are nearby.
 
-Sterownik BLE pochodzi z [projektu fnirsi-remote](https://gitlab.com/geckopebble/fnirsi-remote). Wersję przypięto w requirements.txt.
+## Web dashboard and OBS overlay
+
+After installing the dependencies, run the viewer in a separate terminal.
+
+```powershell
+.\.venv\Scripts\python.exe viewer.py
+```
+
+On Linux, run `.venv/bin/python viewer.py`. Add `--demo` to try the controls with simulated readings, `--port 8766` to change the port, or `--address` to select a meter. The viewer listens on the local computer.
+
+- **[Dashboard](http://127.0.0.1:8765/)** shows the current reading, a dial scaled to the last 60 seconds of readings, and a chart. Changing function or unit starts a new chart series.
+- **[OBS overlay](http://127.0.0.1:8765/obs)** shows the reading on a transparent background. In OBS on the same computer, add a **Browser** source with this URL and start with **640 × 220 px**. To show the complete dashboard and chart, use the dashboard URL and **960 × 1050 px** as a starting point.
+- **Meter controls** let you select a function and range, toggle HOLD, and set or clear relative measurement (REL). Click **Zastosuj** (Apply) to send a function or range change. Check the probe jacks and connections before changing the measurement function. Available manual ranges depend on the function.
+- **Save and export** adds individual readings to a list in the current tab. **Pobierz CSV** (Download CSV) exports the list with UTC timestamps, modes, units, overload flags, and REL state. Download it before closing the tab.
+
+The dashboard and OBS share one BLE connection. Disconnect the FNIRSI phone app and finish any MCP operation before starting the viewer. Stop the viewer with Ctrl+C to use the meter through MCP again. If the dashboard is waiting for data, switch the device to its multimeter screen and release HOLD.
+
+## MCP tools
+
+The server handles one meter operation at a time over stdio.
+
+| Tool | What it does |
+|---|---|
+| `read_measurement()` | Reads a fresh measurement with unit, display text, function, range, REL state, overload flag, and timestamp. The value is `null` on overload (OL). |
+| `get_status()` | Returns the last reading, mode, range, HOLD, REL, and the relative reference when available. |
+| `record_measurements(duration_s)` | Saves one session to a new CSV. Returns the file path on the server, sample and overload counts, minimum, mean, and maximum. |
+| `watch_threshold(duration_s, direction, threshold, unit)` | Waits for the first sample strictly `below` or `above` a threshold in V, A, Ω, or F. Converts metric prefixes automatically. |
+| `set_mode(function, range_code="auto")` | Selects a measurement function and range. Use `auto`, `auto+`, or a supported manual index from `0` to `6` as a string. |
+| `set_hold(enabled)` | Freezes or releases the reading. HOLD can pause fresh measurements. |
+| `set_relative(enabled)` | Sets the current reading as the reference or switches off relative measurement. |
+
+Try asking your MCP client to “Record voltage for 60 seconds and give me the CSV and average” or “Watch for voltage below 4.8 V for two minutes.” For longer recordings or threshold checks, allow enough time in the client for both the BLE connection and the measurement window.
+
+Supported function codes include `dcv`, `acv`, `acdcv`, `dca`, `aca`, `acdca`, `ohm`, `ohm_online`, `cap`, `diode`, `continuity`, `freq`, and `temp`. The frequency and temperature unit codes still need hardware verification. Commands return the meter's acknowledgement. Use `get_status()` to verify the resulting state.
+
+Recording and threshold checks accept 1–3,600 seconds. CSV recordings default to the `recordings` directory beside `server.py`. Set `TMP610S_RECORD_DIR` to override it. The server groups statistics by function, base unit, and REL state and excludes overloads. BLE notifications may repeat a value, and a brief event between samples can be missed. Threshold checks report an error if no comparable sample arrives.
+
+## Compatibility
+
+| Model | Verification |
+|---|---|
+| FNIRSI TMP-610S | Tested on Windows with an ASUS USB-BT500. Verified MCP DC voltage readings, live browser readings, and HOLD on/off from the dashboard. Linux hardware testing is pending. |
+| FNIRSI TMP-600 | FNIRSI lists Bluetooth in the same product family. Frame compatibility and readings with this driver still need a test on a TMP-600. |
+
+The supported BLE features cover the multimeter. [BLE protocol notes and model verification steps](PROTOCOL.md)
+
+## Product photos
+
+![FNIRSI TMP-610S multimeter front view](https://www.fnirsi.com/cdn/shop/files/FNIRSI_TMP-610S_3-in-1_Digital_Multimeter_DSO_DDS_Generator_60_000_Counts_TRMS_Bluetooth_App_Sync_main.webp?v=1781784173&width=800)
+
+![TMP-610S beside a phone displaying the manufacturer's app](https://www.fnirsi.com/cdn/shop/files/FNIRSI_TMP-610S_3-in-1_Digital_Multimeter_DSO_DDS_Generator_60_000_Counts_TRMS_Bluetooth_App_Sync_1.webp?v=1781784173&width=800)
+
+Product photography is from the [FNIRSI product gallery](https://www.fnirsi.com/products/tmp-610s). The BLE driver comes from [fnirsi-remote](https://gitlab.com/geckopebble/fnirsi-remote) and is pinned in `requirements.txt`.
