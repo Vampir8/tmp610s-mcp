@@ -122,7 +122,7 @@ async def demo_feed(display):
                 value -= display.reference["value"]
             display.add(dict(value=value, unit=unit, display=f"{value:.4f} {unit}",
                              function=FUNCTION_NAMES[int(function)], range=display.controls["range"],
-                             overload=False))
+                             function_alias=display.controls["function"], overload=False))
         await asyncio.sleep(0.35)
 
 
@@ -149,6 +149,9 @@ def make_app(demo, address):
     async def js(request):
         return FileResponse(ASSETS / "viewer.js")
 
+    async def locales(request):
+        return FileResponse(ASSETS / "translations.js")
+
     async def state(request):
         return JSONResponse(display.snapshot(), headers={"Cache-Control": "no-store"})
 
@@ -156,7 +159,7 @@ def make_app(demo, address):
         origin = request.headers.get("origin")
         expected = f"http://{request.headers.get('host')}"
         if origin != expected or request.headers.get("x-tmp610s-control") != "1":
-            return JSONResponse({"error": "Wymagane polecenie z lokalnego panelu."}, status_code=403)
+            return JSONResponse({"error": "Wymagane polecenie z lokalnego panelu.", "code": "local_only"}, status_code=403)
         try:
             payload = await request.json()
             action = payload["action"]
@@ -174,12 +177,12 @@ def make_app(demo, address):
             else:
                 raise ValueError
         except (KeyError, TypeError, ValueError):
-            return JSONResponse({"error": "Nieprawidłowe polecenie."}, status_code=400)
+            return JSONResponse({"error": "Nieprawidłowe polecenie.", "code": "invalid_command"}, status_code=400)
 
         async with command_lock:
             meter = display.meter
             if not demo and meter is None:
-                return JSONResponse({"error": "Brak połączenia z miernikiem."}, status_code=503)
+                return JSONResponse({"error": "Brak połączenia z miernikiem.", "code": "disconnected"}, status_code=503)
             try:
                 if demo:
                     if action == "mode":
@@ -205,13 +208,13 @@ def make_app(demo, address):
                             await meter.set_rel(enabled)
             except (TMP610SError, BleakError, OSError, TimeoutError) as error:
                 log.info("Control command failed: %s", error or type(error).__name__)
-                return JSONResponse({"error": "Miernik nie potwierdził polecenia."}, status_code=503)
+                return JSONResponse({"error": "Miernik nie potwierdził polecenia.", "code": "no_ack"}, status_code=503)
         return JSONResponse({"acknowledged": True})
 
     app = Starlette(lifespan=lifespan, routes=[
         Route("/", page), Route("/obs", page), Route("/api/state", state),
         Route("/viewer.css", css), Route("/viewer.js", js),
-        Route("/api/control", control, methods=["POST"]),
+        Route("/translations.js", locales), Route("/api/control", control, methods=["POST"]),
     ])
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
     return app

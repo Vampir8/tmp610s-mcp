@@ -59,3 +59,8 @@ html.obs, .obs body, .obs .display { background: transparent; }
 .hint, #feedback, #saved { color: var(--muted); font-size: .85rem; }
 #feedback:empty, #saved:empty { display: none; }
 .obs .controls { display: none; }
+
+.locale { margin-left: auto; display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: .85rem; }
+.locale select { font: inherit; color: inherit; border: 1px solid var(--edge); border-radius: 6px; padding: 4px; background: var(--panel); }
+header a { margin-left: 0; }
+.obs .locale { display: none; }

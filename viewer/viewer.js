@@ -6,18 +6,49 @@ const range = document.getElementById("range");
 const gauge = document.getElementById("gauge");
 const extremes = document.getElementById("extremes");
 const canvas = document.getElementById("chart");
-const labels = {
-  connecting: "Łączenie…", disconnected: "Szukam miernika…", waiting: "Czekam na pomiar",
-  hold: "HOLD · ostatni pomiar", live: "Na żywo", demo: "Demo · dane symulowane",
-  offline: "Serwer niedostępny"
-};
-const functions = {
-  "DC voltage": "Napięcie DC", "AC voltage": "Napięcie AC", "AC+DC voltage": "Napięcie AC+DC",
-  "DC current": "Prąd DC", "AC current": "Prąd AC", "AC+DC current": "Prąd AC+DC",
-  resistance: "Rezystancja", "online resistance": "Rezystancja w obwodzie",
-  capacitance: "Pojemność", diode: "Dioda", continuity: "Ciągłość",
-  frequency: "Częstotliwość", temperature: "Temperatura"
-};
+const language = document.getElementById("language");
+const storageKey = "tmp610s.language";
+const requestedLanguage = new URLSearchParams(location.search).get("lang");
+const supported = code => Object.hasOwn(translations, code);
+let locale = "en";
+let feedbackKey = "";
+
+function storedLocale() {
+  try { return localStorage.getItem(storageKey); }
+  catch { return null; }
+}
+
+function t(key, fields = {}) {
+  const lookup = catalog => key.split(".").reduce((value, part) => value?.[part], catalog);
+  const template = lookup(translations[locale]) ?? lookup(translations.en) ?? key;
+  return template.replace(/\{(\w+)\}/g, (match, name) => fields[name] ?? match);
+}
+
+function setLocale(code) {
+  locale = supported(code) ? code : "en";
+  language.value = locale;
+  document.documentElement.lang = locale;
+  document.title = t("title");
+  document.getElementById("overlay").href = "/obs?lang=" + encodeURIComponent(locale);
+  for (const element of document.querySelectorAll("[data-text]")) {
+    element.textContent = t(element.dataset.text);
+  }
+  for (const element of document.querySelectorAll("[data-label]")) {
+    element.setAttribute("aria-label", t(element.dataset.label));
+  }
+  for (const option of functionSelect.options) option.textContent = t("modes." + option.value);
+  for (const option of rangeSelect.options) {
+    if (/^\d+$/.test(option.value)) option.textContent = t("manual", { index: option.value });
+  }
+  setFeedback(feedbackKey);
+  for (const entry of savedList.children) formatSaved(entry);
+  render(lastState);
+}
+
+function setFeedback(key) {
+  feedbackKey = key;
+  feedback.textContent = key ? t(key) : "";
+}
 
 function draw(history, now, measurementUnit) {
   const { width, height } = canvas.getBoundingClientRect();
@@ -56,7 +87,7 @@ function draw(history, now, measurementUnit) {
   ctx.fillStyle = "#51667b";
   ctx.textAlign = "left";
   if (readings.length) ctx.fillText(measurementUnit, left + 6, 6);
-  else ctx.fillText("Brak próbek", left + 6, height / 2);
+  else ctx.fillText(t("noSamples"), left + 6, height / 2);
   ctx.strokeStyle = ctx.fillStyle = "#135dbb";
   ctx.lineWidth = 2;
   let previous = null;
@@ -83,7 +114,7 @@ function drawGauge(reading, history) {
   const max = values.length ? Math.max(...values) : null;
   const format = (v) => Number(v.toPrecision(6));
   extremes.textContent = reading && min !== null
-    ? `Min ${format(min)} · Maks ${format(max)} ${reading.unit} / 60 s` : "";
+    ? t("extrema", { min: format(min), max: format(max), unit: reading.unit }) : "";
   const { width, height } = gauge.getBoundingClientRect();
   if (!width || !height) return;
   const scale = window.devicePixelRatio || 1;
@@ -112,12 +143,12 @@ function drawGauge(reading, history) {
 function render(data) {
   const reading = data.reading;
   const show = reading && ["live", "demo", "hold"].includes(data.status);
-  statusLabel.textContent = labels[data.status];
+  statusLabel.textContent = t("status." + data.status);
   statusLabel.dataset.state = data.status;
   value.textContent = show ? reading.display.slice(0, -reading.unit.length).trim() : "—";
   unit.textContent = show ? reading.unit : "";
-  mode.textContent = show ? functions[reading.function] || reading.function : "Multimetr";
-  range.textContent = show ? "Zakres " + reading.range : "";
+  mode.textContent = show ? (reading.function_alias ? t("modes." + reading.function_alias) : reading.function) : t("multimeter");
+  range.textContent = show ? t("range") + " " + reading.range : "";
   updateControls(data, show);
   drawGauge(show ? reading : null, data.history);
   draw(data.history, data.now, reading?.unit || "");
@@ -146,7 +177,7 @@ const exportButton = document.getElementById("export");
 const feedback = document.getElementById("feedback");
 const savedList = document.getElementById("saved");
 const saved = [];
-let lastState = {};
+let lastState = { status: "connecting", history: [] };
 let busy = false;
 let edited = false;
 
@@ -159,7 +190,7 @@ function updateControls(data, show) {
   hold.setAttribute("aria-pressed", String(Boolean(controls.hold)));
   relative.setAttribute("aria-pressed", String(Boolean(controls.rel)));
   reference.hidden = !data.reference;
-  reference.textContent = data.reference ? "Odniesienie REL: " + data.reference.display : "";
+  reference.textContent = data.reference ? t("reference", { value: data.reference.display }) : "";
   if (!edited && controls.function && [...functionSelect.options].some(option => option.value === controls.function)) {
     functionSelect.value = controls.function;
     rangeSelect.value = [...rangeSelect.options].some(option => option.value === controls.range)
@@ -171,7 +202,7 @@ async function command(payload) {
   if (busy) return false;
   busy = true;
   updateControls(lastState, lastState.show);
-  feedback.textContent = "Wysyłam polecenie…";
+  setFeedback("sending");
   try {
     const response = await fetch("/api/control", {
       method: "POST",
@@ -179,11 +210,15 @@ async function command(payload) {
       body: JSON.stringify(payload)
     });
     const result = await response.json();
-    if (!response.ok) throw new Error(result.error);
-    feedback.textContent = lastState.status === "demo" ? "Polecenie wykonane w demo." : "Miernik potwierdził odbiór polecenia.";
+    if (!response.ok) {
+      const known = Object.hasOwn(translations.en.errors, result.code ?? "");
+      setFeedback(known ? "errors." + result.code : "failed");
+      return false;
+    }
+    setFeedback(lastState.status === "demo" ? "demoAck" : "meterAck");
     return true;
-  } catch (error) {
-    feedback.textContent = error.message || "Polecenie nie powiodło się.";
+  } catch {
+    setFeedback("failed");
     return false;
   } finally {
     busy = false;
@@ -204,7 +239,9 @@ save.addEventListener("click", () => {
   const timestamp = new Date().toISOString();
   saved.push([timestamp, reading.function, reading.value, reading.unit, reading.overload, Boolean(controls?.rel)]);
   const entry = document.createElement("li");
-  entry.textContent = new Date(timestamp).toLocaleTimeString("pl-PL") + " · " + reading.display;
+  entry.dataset.timestamp = timestamp;
+  entry.dataset.display = reading.display;
+  formatSaved(entry);
   savedList.prepend(entry);
   exportButton.disabled = false;
 });
@@ -214,8 +251,29 @@ exportButton.addEventListener("click", () => {
   const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
   const link = document.createElement("a");
   link.href = url;
-  link.download = "tmp610s-pomiary.csv";
+  link.download = "tmp610s-readings.csv";
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 });
+function formatSaved(entry) {
+  entry.textContent = new Date(entry.dataset.timestamp).toLocaleTimeString(locale) + " · " + entry.dataset.display;
+}
+
+for (const [code, catalog] of Object.entries(translations)) {
+  language.add(new Option(catalog.name, code));
+}
+for (const code of Object.keys(translations.en.modes)) functionSelect.add(new Option("", code));
+language.addEventListener("change", () => {
+  const url = new URL(location.href);
+  url.searchParams.delete("lang");
+  history.replaceState(null, "", url);
+  try { localStorage.setItem(storageKey, language.value); } catch { /* Optional preference storage. */ }
+  setLocale(language.value);
+});
+window.addEventListener("storage", event => {
+  if (event.key === storageKey && !new URLSearchParams(location.search).has("lang")) {
+    setLocale(event.newValue);
+  }
+});
+setLocale(supported(requestedLanguage) ? requestedLanguage : storedLocale());
 refresh();
