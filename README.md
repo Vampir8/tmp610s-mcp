@@ -12,8 +12,8 @@ Podgląd korzysta z tego samego sterownika Bluetooth co MCP. W katalogu repozyto
 
 Na Linuksie uruchom `.venv/bin/python viewer.py`. Użyj `--demo`, aby wypróbować układ z symulowanym napięciem, albo `--port 8766`, aby zmienić port. Opcja `--address` lub zmienna `TMP610S_ADDRESS` pozwala wybrać konkretny miernik.
 
-- **Panel** pod adresem <http://127.0.0.1:8765/> pokazuje bieżące wskazanie i wykres z ostatnich 60 sekund. Wykres zaczyna nową serię po zmianie funkcji lub jednostki.
-- **Nakładka** pod adresem <http://127.0.0.1:8765/obs> pokazuje wskazanie na przezroczystym tle. W OBS na tym samym komputerze dodaj źródło **Przeglądarka / Browser**, wpisz ten URL i zacznij od rozmiaru **640 × 220**. Aby pokazać cały panel wraz z wykresem, jako adres źródła podaj stronę główną i ustaw np. **960 × 720**.
+- **Panel** pod adresem <http://127.0.0.1:8765/> pokazuje bieżące wskazanie, skalę łukową względem minimum i maksimum z ostatnich 60 sekund oraz wykres z tego samego okresu. Wykres zaczyna nową serię po zmianie funkcji lub jednostki.
+- **Nakładka** pod adresem <http://127.0.0.1:8765/obs> pokazuje wskazanie na przezroczystym tle. W OBS na tym samym komputerze dodaj źródło **Przeglądarka / Browser**, wpisz ten URL i zacznij od rozmiaru **640 × 220**. Aby pokazać cały panel wraz z wykresem, jako adres źródła podaj stronę główną i ustaw np. **960 × 820**.
 
 Panel i OBS korzystają z jednej sesji BLE utrzymywanej przez skrypt. Zamknij aplikację FNIRSI na telefonie i zakończ trwające odczyty MCP przed uruchomieniem podglądu. Gdy zechcesz wrócić do sterowania przez MCP, zatrzymaj podgląd w terminalu przez Ctrl+C. Jeśli widzisz komunikat „Czekam na pomiar”, przełącz urządzenie na ekran multimetru i zwolnij HOLD. Serwer nasłuchuje na adresie lokalnym komputera.
 

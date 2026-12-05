@@ -3,6 +3,8 @@ const value = document.getElementById("value");
 const unit = document.getElementById("unit");
 const mode = document.getElementById("function");
 const range = document.getElementById("range");
+const gauge = document.getElementById("gauge");
+const extremes = document.getElementById("extremes");
 const canvas = document.getElementById("chart");
 const labels = {
   connecting: "Łączenie…", disconnected: "Szukam miernika…", waiting: "Czekam na pomiar",
@@ -41,21 +43,21 @@ function draw(history, now, measurementUnit) {
   ctx.textBaseline = "middle";
   for (let i = 0; i <= 4; i++) {
     const y = top + (bottom - top) * i / 4;
-    ctx.strokeStyle = "#2a3848";
+    ctx.strokeStyle = "#d6e1eb";
     ctx.beginPath();
     ctx.moveTo(left, y);
     ctx.lineTo(right, y);
     ctx.stroke();
     if (readings.length) {
-      ctx.fillStyle = "#9cadbf";
+      ctx.fillStyle = "#51667b";
       ctx.fillText(Number((max - (max - min) * i / 4).toPrecision(5)), left - 8, y);
     }
   }
-  ctx.fillStyle = "#9cadbf";
+  ctx.fillStyle = "#51667b";
   ctx.textAlign = "left";
   if (readings.length) ctx.fillText(measurementUnit, left + 6, 6);
   else ctx.fillText("Brak próbek", left + 6, height / 2);
-  ctx.strokeStyle = ctx.fillStyle = "#6ef1c2";
+  ctx.strokeStyle = ctx.fillStyle = "#135dbb";
   ctx.lineWidth = 2;
   let previous = null;
   for (const [t, v] of history) {
@@ -75,6 +77,38 @@ function draw(history, now, measurementUnit) {
   }
 }
 
+function drawGauge(reading, history) {
+  const values = history.map(([, v]) => v).filter(v => v !== null);
+  const min = values.length ? Math.min(...values) : null;
+  const max = values.length ? Math.max(...values) : null;
+  const format = (v) => Number(v.toPrecision(6));
+  extremes.textContent = reading && min !== null
+    ? `Min ${format(min)} · Maks ${format(max)} ${reading.unit} / 60 s` : "";
+  const { width, height } = gauge.getBoundingClientRect();
+  if (!width || !height) return;
+  const scale = window.devicePixelRatio || 1;
+  gauge.width = width * scale;
+  gauge.height = height * scale;
+  const ctx = gauge.getContext("2d");
+  ctx.scale(scale, scale);
+  const radius = Math.min(width * .43, 140);
+  const centerY = radius + 16;
+  const start = 1.19 * Math.PI;
+  const end = 1.81 * Math.PI;
+  const arc = (color, stop) => {
+    ctx.beginPath();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 8;
+    ctx.lineCap = "round";
+    ctx.arc(width / 2, centerY, radius, start, stop);
+    ctx.stroke();
+  };
+  arc("#d6e1eb", end);
+  if (reading?.value == null || min === null) return;
+  const position = min === max ? .5 : Math.max(0, Math.min(1, (reading.value - min) / (max - min)));
+  arc("#135dbb", start + (end - start) * position);
+}
+
 function render(data) {
   const reading = data.reading;
   const show = reading && ["live", "demo", "hold"].includes(data.status);
@@ -84,6 +118,7 @@ function render(data) {
   unit.textContent = show ? reading.unit : "";
   mode.textContent = show ? functions[reading.function] || reading.function : "Multimetr";
   range.textContent = show ? "Zakres " + reading.range : "";
+  drawGauge(show ? reading : null, data.history);
   draw(data.history, data.now, reading?.unit || "");
 }
 
