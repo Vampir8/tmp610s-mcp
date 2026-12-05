@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Podgląd TMP-610S</title>
+  <script>if (location.pathname === "/obs") document.documentElement.classList.add("obs");</script>
+  <link rel="stylesheet" href="/viewer.css">
+  <script src="/viewer.js" defer></script>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>TMP-610S</h1>
+      <span class="status" id="status" role="status">Łączenie…</span>
+      <a href="/obs" target="_blank" rel="noopener">Widok OBS ↗</a>
+    </header>
+    <section class="display" aria-label="Odczyt miernika">
+      <div id="function">Multimetr</div>
+      <div class="reading"><strong id="value">—</strong><span id="unit"></span></div>
+      <div id="range"></div>
+    </section>
+    <section class="chart">
+      <div class="chart-head"><h2>Przebieg pomiaru</h2><span>Ostatnie 60 s</span></div>
+      <canvas id="chart" role="img" aria-label="Wykres odczytów z ostatnich 60 sekund"></canvas>
+      <div class="axis"><span>−60 s</span><span>−30 s</span><span>Teraz</span></div>
+    </section>
+  </main>
+</body>
+</html>
