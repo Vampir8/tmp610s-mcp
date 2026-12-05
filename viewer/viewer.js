@@ -118,6 +118,7 @@ function render(data) {
   unit.textContent = show ? reading.unit : "";
   mode.textContent = show ? functions[reading.function] || reading.function : "Multimetr";
   range.textContent = show ? "Zakres " + reading.range : "";
+  updateControls(data, show);
   drawGauge(show ? reading : null, data.history);
   draw(data.history, data.now, reading?.unit || "");
 }
@@ -133,4 +134,88 @@ async function refresh() {
     setTimeout(refresh, 300);
   }
 }
+const form = document.getElementById("modeForm");
+const functionSelect = document.getElementById("functionSelect");
+const rangeSelect = document.getElementById("rangeSelect");
+const apply = document.getElementById("apply");
+const hold = document.getElementById("hold");
+const relative = document.getElementById("relative");
+const reference = document.getElementById("reference");
+const save = document.getElementById("save");
+const exportButton = document.getElementById("export");
+const feedback = document.getElementById("feedback");
+const savedList = document.getElementById("saved");
+const saved = [];
+let lastState = {};
+let busy = false;
+let edited = false;
+
+function updateControls(data, show) {
+  lastState = { ...data, show };
+  const controls = data.controls || {};
+  apply.disabled = hold.disabled = relative.disabled = busy || !data.can_control;
+  save.disabled = !show || !data.reading;
+  exportButton.disabled = !saved.length;
+  hold.setAttribute("aria-pressed", String(Boolean(controls.hold)));
+  relative.setAttribute("aria-pressed", String(Boolean(controls.rel)));
+  reference.hidden = !data.reference;
+  reference.textContent = data.reference ? "Odniesienie REL: " + data.reference.display : "";
+  if (!edited && controls.function && [...functionSelect.options].some(option => option.value === controls.function)) {
+    functionSelect.value = controls.function;
+    rangeSelect.value = [...rangeSelect.options].some(option => option.value === controls.range)
+      ? controls.range : "auto";
+  }
+}
+
+async function command(payload) {
+  if (busy) return false;
+  busy = true;
+  updateControls(lastState, lastState.show);
+  feedback.textContent = "Wysyłam polecenie…";
+  try {
+    const response = await fetch("/api/control", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-TMP610S-Control": "1" },
+      body: JSON.stringify(payload)
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error);
+    feedback.textContent = lastState.status === "demo" ? "Polecenie wykonane w demo." : "Miernik potwierdził odbiór polecenia.";
+    return true;
+  } catch (error) {
+    feedback.textContent = error.message || "Polecenie nie powiodło się.";
+    return false;
+  } finally {
+    busy = false;
+    updateControls(lastState, lastState.show);
+  }
+}
+
+form.addEventListener("change", () => { edited = true; });
+form.addEventListener("submit", async event => {
+  event.preventDefault();
+  if (await command({ action: "mode", function: functionSelect.value, range: rangeSelect.value })) edited = false;
+});
+hold.addEventListener("click", () => command({ action: "hold", enabled: !lastState.controls?.hold }));
+relative.addEventListener("click", () => command({ action: "rel", enabled: !lastState.controls?.rel }));
+save.addEventListener("click", () => {
+  if (!lastState.show) return;
+  const { reading, controls } = lastState;
+  const timestamp = new Date().toISOString();
+  saved.push([timestamp, reading.function, reading.value, reading.unit, reading.overload, Boolean(controls?.rel)]);
+  const entry = document.createElement("li");
+  entry.textContent = new Date(timestamp).toLocaleTimeString("pl-PL") + " · " + reading.display;
+  savedList.prepend(entry);
+  exportButton.disabled = false;
+});
+exportButton.addEventListener("click", () => {
+  const csv = [["timestamp_utc", "function", "value", "unit", "overload", "relative"], ...saved]
+    .map(row => row.map(value => '"' + String(value ?? "").replaceAll('"', '""') + '"').join(",")).join("\r\n");
+  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "tmp610s-pomiary.csv";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
 refresh();

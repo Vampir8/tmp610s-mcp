@@ -11,9 +11,13 @@ from pathlib import Path
 
 import uvicorn
 from starlette.applications import Starlette
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.responses import FileResponse, JSONResponse
 from starlette.routing import Route
-from tmp610s.client import TMP610SClient
+from tmp610s.client import TMP610SClient, TMP610SError
+from tmp610s.modes import FUNCTION_ALIASES, parse_range, range_label
+from tmp610s.protocol import FUNCTION_NAMES
+from bleak.exc import BleakError
 
 ASSETS = Path(__file__).with_name("viewer")
 STALE_AFTER = 4
@@ -27,6 +31,9 @@ class Display:
         self.latest = None
         self.history = deque(maxlen=600)
         self.received = 0
+        self.meter = None
+        self.controls = {"hold": False, "rel": False, "function": "dcv", "range": "auto"}
+        self.reference = None
 
     def add(self, measurement):
         now = time.time()
@@ -49,6 +56,8 @@ class Display:
             status = "waiting"
         return {
             "status": status, "reading": self.latest, "now": now,
+            "controls": self.controls, "can_control": self.meter is not None or status == "demo",
+            "reference": self.reference,
             "history": [point for point in self.history if point[0] >= now - HISTORY_SECONDS],
         }
 
@@ -68,9 +77,18 @@ async def meter_feed(display, address):
                 await meter.connect()
             if display.status != "live":
                 display.status = "waiting"
+            display.meter = meter
             # The pinned driver exposes link state through its Bleak client.
             while meter._bleak is not None and meter._bleak.is_connected:
-                if (await meter.status()).hold:
+                state = (await meter.status()).to_dict()
+                if display.controls["rel"] != state["rel"]:
+                    display.history.clear()
+                display.controls = {
+                    "hold": state["hold"], "rel": state["rel"],
+                    "function": state["function_alias"], "range": state["range"],
+                }
+                display.reference = state["rel_reference"] if state["rel"] else None
+                if state["hold"]:
                     display.status = "hold"
                 elif display.status == "hold":
                     display.status = "waiting"
@@ -80,6 +98,7 @@ async def meter_feed(display, address):
             log.info("TMP-610S: %s", error or type(error).__name__)
             display.status = "disconnected"
         finally:
+            display.meter = None
             meter.off_measurement(receive)
             with suppress(Exception):
                 async with asyncio.timeout(5):
@@ -87,17 +106,29 @@ async def meter_feed(display, address):
         await asyncio.sleep(2)
 
 
+DEMO_UNITS = dict(dcv="V", acv="V", acdcv="V", dca="A", aca="A", acdca="A", ohm="Ω",
+                  ohm_online="Ω", cap="µF", diode="V", continuity="Ω", freq="Hz", temp="°C")
+
+
 async def demo_feed(display):
     display.status = "demo"
     while True:
-        value = 5 + 0.13 * math.sin(time.monotonic() / 3)
-        display.add(dict(value=value, unit="V", display=f"{value:.4f} V",
-                         function="DC voltage", range="auto", overload=False))
+        if not display.controls["hold"] or display.latest is None:
+            function = FUNCTION_ALIASES[display.controls["function"]]
+            unit = DEMO_UNITS[display.controls["function"]]
+            value = 5 + 0.13 * math.sin(time.monotonic() / 3)
+            display.demo_absolute = value
+            if display.controls["rel"] and display.reference:
+                value -= display.reference["value"]
+            display.add(dict(value=value, unit=unit, display=f"{value:.4f} {unit}",
+                             function=FUNCTION_NAMES[int(function)], range=display.controls["range"],
+                             overload=False))
         await asyncio.sleep(0.35)
 
 
 def make_app(demo, address):
     display = Display()
+    command_lock = asyncio.Lock()
 
     @asynccontextmanager
     async def lifespan(app):
@@ -121,10 +152,69 @@ def make_app(demo, address):
     async def state(request):
         return JSONResponse(display.snapshot(), headers={"Cache-Control": "no-store"})
 
-    return Starlette(lifespan=lifespan, routes=[
+    async def control(request):
+        origin = request.headers.get("origin")
+        expected = f"http://{request.headers.get('host')}"
+        if origin != expected or request.headers.get("x-tmp610s-control") != "1":
+            return JSONResponse({"error": "Wymagane polecenie z lokalnego panelu."}, status_code=403)
+        try:
+            payload = await request.json()
+            action = payload["action"]
+            if action == "mode":
+                function = payload["function"]
+                if not isinstance(function, str) or function not in FUNCTION_ALIASES:
+                    raise ValueError
+                if not isinstance(payload["range"], str):
+                    raise ValueError
+                code = parse_range(payload["range"])
+            elif action in {"hold", "rel"}:
+                enabled = payload["enabled"]
+                if type(enabled) is not bool:
+                    raise ValueError
+            else:
+                raise ValueError
+        except (KeyError, TypeError, ValueError):
+            return JSONResponse({"error": "Nieprawidłowe polecenie."}, status_code=400)
+
+        async with command_lock:
+            meter = display.meter
+            if not demo and meter is None:
+                return JSONResponse({"error": "Brak połączenia z miernikiem."}, status_code=503)
+            try:
+                if demo:
+                    if action == "mode":
+                        display.controls.update(function=function, range=range_label(code), rel=False)
+                        display.reference = None
+                        display.history.clear()
+                        display.latest = None
+                    else:
+                        display.controls[action] = enabled
+                        if action == "rel":
+                            display.history.clear()
+                            display.reference = None
+                            if enabled and display.latest:
+                                value = display.demo_absolute
+                                display.reference = {"value": value, "display": f"{value:.4f} {display.latest['unit']}"}
+                else:
+                    async with asyncio.timeout(7):
+                        if action == "mode":
+                            await meter.set_mode(function, code)
+                        elif action == "hold":
+                            await meter.set_hold(enabled)
+                        else:
+                            await meter.set_rel(enabled)
+            except (TMP610SError, BleakError, OSError, TimeoutError) as error:
+                log.info("Control command failed: %s", error or type(error).__name__)
+                return JSONResponse({"error": "Miernik nie potwierdził polecenia."}, status_code=503)
+        return JSONResponse({"acknowledged": True})
+
+    app = Starlette(lifespan=lifespan, routes=[
         Route("/", page), Route("/obs", page), Route("/api/state", state),
         Route("/viewer.css", css), Route("/viewer.js", js),
+        Route("/api/control", control, methods=["POST"]),
     ])
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
+    return app
 
 
 if __name__ == "__main__":

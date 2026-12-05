@@ -49,3 +49,13 @@ html.obs, .obs body, .obs .display { background: transparent; }
 #extremes { color: var(--muted); font-size: .85rem; margin-top: 8px; min-height: 1.2em; }
 .obs .display { text-align: left; }
 .obs .reading { justify-content: flex-start; }
+.controls { margin-top: 16px; padding: 20px 24px; border: 1px solid var(--edge); border-radius: 20px; background: var(--panel); }
+.controls form, .actions { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin-top: 12px; }
+.controls label { display: grid; gap: 4px; font-size: .85rem; }
+.controls button, .controls select { font: inherit; border: 1px solid var(--edge); border-radius: 8px; padding: 7px 10px; background: #f8fbff; color: inherit; }
+.controls button:not(:disabled) { cursor: pointer; }
+.controls button:disabled { opacity: .46; }
+.controls button[aria-pressed="true"], #apply:not(:disabled) { background: var(--accent); color: white; }
+.hint, #feedback, #saved { color: var(--muted); font-size: .85rem; }
+#feedback:empty, #saved:empty { display: none; }
+.obs .controls { display: none; }

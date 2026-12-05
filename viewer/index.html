@@ -22,6 +22,38 @@
       <div id="range"></div>
       <div id="extremes" aria-label="Minimum i maksimum z ostatnich 60 sekund"></div>
     </section>
+    <section class="controls" aria-label="Sterowanie multimetrem">
+      <h2>Sterowanie</h2>
+      <form id="modeForm">
+        <label>Funkcja <select id="functionSelect" required>
+          <option value="dcv">Napięcie DC</option><option value="acv">Napięcie AC</option>
+          <option value="acdcv">Napięcie AC+DC</option><option value="dca">Prąd DC</option>
+          <option value="aca">Prąd AC</option><option value="acdca">Prąd AC+DC</option>
+          <option value="ohm">Rezystancja</option><option value="ohm_online">Rezystancja w obwodzie</option>
+          <option value="cap">Pojemność</option><option value="diode">Test diody</option>
+          <option value="continuity">Ciągłość</option><option value="freq">Częstotliwość</option>
+          <option value="temp">Temperatura</option>
+        </select></label>
+        <label>Zakres <select id="rangeSelect">
+          <option value="auto">AUTO</option><option value="auto+">AUTO+</option>
+          <option value="0">Ręczny 0</option><option value="1">Ręczny 1</option>
+          <option value="2">Ręczny 2</option><option value="3">Ręczny 3</option>
+          <option value="4">Ręczny 4</option><option value="5">Ręczny 5</option>
+          <option value="6">Ręczny 6</option>
+        </select></label>
+        <button id="apply" type="submit" disabled>Zastosuj</button>
+      </form>
+      <p class="hint">Przed zmianą funkcji sprawdź gniazda i podłączenie sond.</p>
+      <div class="actions">
+        <button id="hold" type="button" aria-pressed="false" disabled>HOLD</button>
+        <button id="relative" type="button" aria-pressed="false" disabled>REL</button>
+        <button id="save" type="button" disabled>Zapisz wskazanie</button>
+        <button id="export" type="button" disabled>Pobierz CSV</button>
+      </div>
+      <p id="reference" class="hint" hidden></p>
+      <p id="feedback" aria-live="polite"></p>
+      <ol id="saved" aria-label="Zapisane wskazania"></ol>
+    </section>
     <section class="chart">
       <div class="chart-head"><h2>Przebieg pomiaru</h2><span>Ostatnie 60 s</span></div>
       <canvas id="chart" role="img" aria-label="Wykres odczytów z ostatnich 60 sekund"></canvas>
